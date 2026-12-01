@@ -1,0 +1,362 @@
+<!doctype html>
+<html lang="cs">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#F1EBDF">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<title>Karty k rozhovoru</title>
+<style>
+  :root {
+    --paper: #F1EBDF;
+    --ink: #1F1B16;
+    --muted: #6E6457;
+    --serif: "Iowan Old Style", "Palatino Linotype", Palatino, "Book Antiqua", Georgia, serif;
+    --bg: var(--paper);
+    --fg: var(--ink);
+    --grain: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='160' height='160'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 .09 0'/></filter><rect width='100%' height='100%' filter='url(%23n)'/></svg>");
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { height: 100%; }
+  body {
+    font-family: var(--serif);
+    background: var(--bg) var(--grain);
+    color: var(--fg);
+    -webkit-font-smoothing: antialiased;
+    -webkit-tap-highlight-color: transparent;
+    transition: background-color .45s ease, color .45s ease;
+    overscroll-behavior: none;
+  }
+  button { font: inherit; color: inherit; background: none; border: 0; cursor: pointer; }
+  button:focus-visible { outline: 2px solid currentColor; outline-offset: 3px; }
+
+  /* ---------- Rozcestník ---------- */
+  #home {
+    min-height: 100dvh;
+    max-width: 640px;
+    margin: 0 auto;
+    padding: calc(env(safe-area-inset-top) + 40px) 20px calc(env(safe-area-inset-bottom) + 28px);
+    display: flex;
+    flex-direction: column;
+  }
+  .masthead { padding: 0 4px 28px; }
+  .masthead h1 {
+    font-weight: 400;
+    font-size: clamp(2.1rem, 8vw, 3rem);
+    line-height: 1.02;
+    letter-spacing: -.01em;
+  }
+  .masthead h1 em { font-style: italic; }
+  .masthead p {
+    margin-top: 12px;
+    color: var(--muted);
+    font-size: 1.02rem;
+    line-height: 1.45;
+    max-width: 32ch;
+  }
+  .themes { list-style: none; display: grid; gap: 10px; }
+  .theme {
+    width: 100%;
+    display: grid;
+    grid-template-columns: 2.4rem 1fr auto;
+    align-items: baseline;
+    gap: 6px;
+    text-align: left;
+    padding: 20px 20px 19px;
+    border-radius: 6px;
+    background: var(--c) var(--grain);
+    color: var(--t);
+    box-shadow: 0 1px 0 rgba(0,0,0,.08), 0 6px 14px -10px rgba(0,0,0,.35);
+    transition: transform .18s ease;
+  }
+  .theme:active { transform: scale(.985); }
+  @media (hover: hover) { .theme:hover { transform: translateY(-2px); } }
+  .theme .no { font-size: .85rem; opacity: .7; font-variant-numeric: oldstyle-nums; }
+  .theme .name { font-size: 1.45rem; line-height: 1.15; }
+  .theme .count { font-size: .85rem; opacity: .7; font-style: italic; }
+  .foot { margin-top: auto; padding-top: 28px; color: var(--muted); font-size: .85rem; text-align: center; font-style: italic; }
+
+  /* ---------- Karta ---------- */
+  #card {
+    position: fixed; inset: 0;
+    display: none;
+    flex-direction: column;
+    padding: calc(env(safe-area-inset-top) + 14px) 18px calc(env(safe-area-inset-bottom) + 16px);
+    user-select: none; -webkit-user-select: none;
+    touch-action: pan-y;
+  }
+  body.on-card #home { display: none; }
+  body.on-card #card { display: flex; }
+
+  .bar {
+    display: flex; justify-content: space-between; align-items: center;
+    font-size: .95rem;
+    position: relative; z-index: 2;
+  }
+  .bar button { padding: 10px 6px; display: inline-flex; align-items: center; gap: 8px; opacity: .85; }
+  .bar button:hover { opacity: 1; }
+  .bar svg { width: 18px; height: 18px; }
+  .pos { font-variant-numeric: oldstyle-nums tabular-nums; opacity: .7; padding: 10px 6px; font-style: italic; }
+
+  .stage {
+    flex: 1;
+    display: flex; align-items: center; justify-content: center;
+    padding: 0 6px;
+    cursor: pointer;
+  }
+  .q {
+    max-width: 20ch;
+    font-size: clamp(1.9rem, 6.4vw + .4rem, 4.2rem);
+    line-height: 1.14;
+    font-weight: 400;
+    letter-spacing: -.005em;
+    text-align: center;
+    text-wrap: balance;
+    hyphens: manual;
+    transition: opacity .22s ease, transform .22s ease;
+  }
+  .q.out-left  { opacity: 0; transform: translateX(-28px); }
+  .q.out-right { opacity: 0; transform: translateX(28px); }
+  .q.in-from-right { opacity: 0; transform: translateX(28px); transition: none; }
+  .q.in-from-left  { opacity: 0; transform: translateX(-28px); transition: none; }
+
+  .hint {
+    text-align: center;
+    font-size: .9rem;
+    font-style: italic;
+    opacity: .6;
+    min-height: 1.4em;
+    transition: opacity .6s ease;
+  }
+  .hint.gone { opacity: 0; }
+
+  .ornament { display: block; margin: 0 auto 8px; width: 34px; height: 1px; background: currentColor; opacity: .35; }
+
+  @media (min-width: 900px) {
+    .q { max-width: 22ch; }
+    #card { padding-left: 40px; padding-right: 40px; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .q, body, .theme { transition: none !important; }
+  }
+</style>
+</head>
+<body>
+
+<main id="home">
+  <header class="masthead">
+    <h1>Karty<br><em>k rozhovoru</em></h1>
+    <p>Vyber téma. Pak už jen klepej na kartu, když chcete další otázku.</p>
+  </header>
+  <ul class="themes" id="themes"></ul>
+  <p class="foot">Otázky se v tématu neopakují, dokud neprojdete všechny.</p>
+</main>
+
+<section id="card" aria-live="polite">
+  <div class="bar">
+    <button id="back" aria-label="Zpět na témata">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg>
+      <span id="themeName"></span>
+    </button>
+    <span class="pos" id="pos"></span>
+  </div>
+  <div class="stage" id="stage">
+    <p class="q" id="q"></p>
+  </div>
+  <div>
+    <span class="ornament"></span>
+    <p class="hint" id="hint">klepni pro další otázku · přejeď doprava pro předchozí</p>
+  </div>
+</section>
+
+<script>
+const THEMES = [
+  { name: "O tobě", c: "#D8A24A", t: "#2B1F0E", q: [
+    "Kdy se cítíš nejvíc sám/sama sebou?",
+    "Jaký je největší omyl, který si o tobě lidé myslí?",
+    "Na co by sis přál/a, aby se tě lidé ptali častěji?",
+    "Na který kompliment, co jsi dostal/a, často myslíš?",
+    "Kdy jsi byl/a naposledy hrdý/á na své rozhodnutí?",
+    "Jaké malé riziko jsi nedávno podstoupil/a a vyplatilo se ti?",
+    "Na co jsi v posledním roce změnil/a názor?",
+    "Čemu věříš, i když tomu většina lidí kolem tebe nevěří?"
+  ]},
+  { name: "Jak mě vidíš", c: "#4E6B78", t: "#F3EEE4", q: [
+    "Co vidíš, když se na mě díváš?",
+    "Jak bys mě popsal/a někomu, kdo mě nikdy nepotkal/a?",
+    "Kdybys mi musel/a říkat jiným jménem, jaké by to bylo?",
+    "Co je podle tebe moje superschopnost?",
+    "V čem jsem podle tebe lepší, než si myslím?",
+    "Co ve mně vidíš, co já sám/sama nevidím?",
+    "Co je moje slepá skvrna?",
+    "Která moje nedokonalost je tvoje nejoblíbenější?",
+    "Který kus mého oblečení bys nejraději spálil/a a proč?"
+  ]},
+  { name: "Co mnou hýbe", c: "#7B8551", t: "#F6F2E6", q: [
+    "Co podle tebe chci od života?",
+    "Na čem mi podle tebe nejvíc záleží, i když to neříkám nahlas?",
+    "Co je pro mě podle tebe nejtěžší?",
+    "Co mi podle tebe brání stát se člověkem, kterým chci být?",
+    "Z čeho bych si podle tebe měl/a dělat menší hlavu?"
+  ]},
+  { name: "My dva", c: "#B4533C", t: "#FBF0E4", q: [
+    "Co tě na mně překvapilo, když jsi mě poznal/a?",
+    "Proč jsme se podle tebe v životě potkali?",
+    "Kdy se mi cítíš nejblíž?",
+    "Kdy jsem tě naposledy překvapil/a a proč?",
+    "Za co jsi v našem vztahu nejvíc vděčný/á?",
+    "Co nejmoudřejšího jsem tě naučil/a?",
+    "Co si myslíš, že se od tebe učím?",
+    "Na co bys nechtěl/a, abych kdy zapomněl/a?",
+    "Co mi chceš říct, ale zatím ses k tomu neodhodlal/a?"
+  ]},
+  { name: "Budoucnost", c: "#2E4756", t: "#EEE5D1", q: [
+    "Co je podle tebe dalším krokem v našem vztahu?",
+    "Co bys chtěl/a, abychom spolu jednou zažili?",
+    "Co bys se mnou rád/a prožil/a, ale víš, že to není možné? Proč?",
+    "Jaký sen si chceš jednou splnit, i kdyby to trvalo dlouho?",
+    "Které místo na světě bychom spolu měli jednou navštívit?",
+    "Co bys chtěl/a, aby si o tobě lidé jednou pamatovali?"
+  ]},
+  { name: "Intimita", c: "#6A2636", t: "#F6E2DC", q: [
+    "Na kterou společnou intimní chvíli nejraději vzpomínáš?",
+    "Co tě na mně vzrušuje, i když o tom možná nevím?",
+    "Co mě podle tebe vzrušuje, ale bojím se to přiznat?",
+    "Co bys v posteli rád/a zkusil/a, ale ještě jsi mi to neřekl/a?",
+    "Kdy rád/a masturbuješ?",
+    "Myslíš někdy při sexu na jiné lidi? Na koho?"
+  ]}
+];
+
+const $ = id => document.getElementById(id);
+const themesEl = $("themes"), qEl = $("q"), posEl = $("pos"), hintEl = $("hint");
+const metaTheme = document.querySelector('meta[name="theme-color"]');
+const PAPER = "#F1EBDF", INK = "#1F1B16";
+
+// Neopakující se balíček pro každé téma (pamatuje si pořadí, takže jde i zpět)
+const decks = THEMES.map(() => ({ order: [], i: -1 }));
+let cur = null, busy = false, wakeLock = null;
+
+function shuffle(n, avoidFirst) {
+  const a = [...Array(n).keys()];
+  for (let i = n - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; }
+  if (n > 1 && a[0] === avoidFirst) [a[0], a[1]] = [a[1], a[0]];
+  return a;
+}
+
+THEMES.forEach((th, k) => {
+  const li = document.createElement("li");
+  const b = document.createElement("button");
+  b.className = "theme";
+  b.style.setProperty("--c", th.c);
+  b.style.setProperty("--t", th.t);
+  b.innerHTML = `<span class="no">${String(k + 1).padStart(2, "0")}</span><span class="name">${th.name}</span><span class="count">${th.q.length}</span>`;
+  b.addEventListener("click", () => openTheme(k));
+  li.appendChild(b);
+  themesEl.appendChild(li);
+});
+
+function setColors(bg, fg) {
+  document.body.style.setProperty("--bg", bg);
+  document.body.style.setProperty("--fg", fg);
+  metaTheme.setAttribute("content", bg);
+}
+
+function render() {
+  const th = THEMES[cur], d = decks[cur];
+  qEl.textContent = th.q[d.order[d.i]];
+  posEl.textContent = `${d.i + 1} / ${th.q.length}`;
+}
+
+function openTheme(k) {
+  cur = k;
+  const d = decks[k], th = THEMES[k];
+  if (d.i < 0 || d.i >= d.order.length) { d.order = shuffle(th.q.length); d.i = 0; }
+  $("themeName").textContent = th.name;
+  setColors(th.c, th.t);
+  document.body.classList.add("on-card");
+  render();
+  history.pushState({ card: true }, "");
+  keepAwake();
+}
+
+function closeTheme() {
+  document.body.classList.remove("on-card");
+  setColors(PAPER, INK);
+  cur = null;
+  if (wakeLock) { wakeLock.release().catch(() => {}); wakeLock = null; }
+}
+
+function step(dir) {
+  if (cur === null || busy) return;
+  const d = decks[cur], n = THEMES[cur].q.length;
+  if (dir < 0 && d.i === 0) { nudge(); return; }
+  busy = true;
+  qEl.classList.add(dir > 0 ? "out-left" : "out-right");
+  setTimeout(() => {
+    if (dir > 0) {
+      d.i++;
+      if (d.i >= n) { const last = d.order[n - 1]; d.order = shuffle(n, last); d.i = 0; }
+    } else d.i--;
+    render();
+    qEl.className = "q " + (dir > 0 ? "in-from-right" : "in-from-left");
+    void qEl.offsetWidth;
+    qEl.className = "q";
+    setTimeout(() => (busy = false), 220);
+  }, 200);
+  dismissHint();
+}
+
+function nudge() {
+  qEl.animate([{ transform: "translateX(0)" }, { transform: "translateX(10px)" }, { transform: "translateX(0)" }], { duration: 220 });
+}
+
+function dismissHint() {
+  if (!hintEl.classList.contains("gone")) {
+    hintEl.classList.add("gone");
+    try { localStorage.setItem("karty-hint", "1"); } catch (e) {}
+  }
+}
+try { if (localStorage.getItem("karty-hint")) hintEl.classList.add("gone"); } catch (e) {}
+
+async function keepAwake() {
+  try { if ("wakeLock" in navigator && !wakeLock) wakeLock = await navigator.wakeLock.request("screen"); } catch (e) {}
+}
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState === "visible" && cur !== null) { wakeLock = null; keepAwake(); }
+});
+
+// Ovládání: klepnutí = další, přejetí doleva = další, doprava = předchozí
+let sx = 0, sy = 0, st = 0, tracking = false;
+const card = $("card");
+card.addEventListener("pointerdown", e => {
+  if (e.target.closest("button")) return;
+  tracking = true; sx = e.clientX; sy = e.clientY; st = Date.now();
+});
+card.addEventListener("pointerup", e => {
+  if (!tracking) return;
+  tracking = false;
+  const dx = e.clientX - sx, dy = e.clientY - sy;
+  if (Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy) * 1.3) step(dx < 0 ? 1 : -1);
+  else if (Math.abs(dx) < 12 && Math.abs(dy) < 12 && Date.now() - st < 600) step(1);
+});
+card.addEventListener("pointercancel", () => (tracking = false));
+
+$("back").addEventListener("click", () => history.back());
+window.addEventListener("popstate", () => { if (cur !== null) closeTheme(); });
+
+document.addEventListener("keydown", e => {
+  if (cur === null) {
+    const n = parseInt(e.key, 10);
+    if (n >= 1 && n <= THEMES.length) openTheme(n - 1);
+    return;
+  }
+  if (e.key === " " || e.key === "ArrowRight" || e.key === "Enter") { e.preventDefault(); step(1); }
+  else if (e.key === "ArrowLeft") step(-1);
+  else if (e.key === "Escape" || e.key === "Backspace") history.back();
+});
+</script>
+</body>
+</html>
